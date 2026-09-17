@@ -13,6 +13,11 @@ using namespace std;
 flashingLED flashingLEDs[MAX_FLASHING_LEDS];
 int flashingLEDCount = 0;
 
+const int SIGNAL_FADE_STEPS = 20;
+const int SIGNAL_FADE_STEP_DELAY_MS = 20;
+int currentPWMValues[number_of_PCA9685][16] = {};
+bool suppressPWMOutput = false;
+
 distantSignals myDistantSignals[] = {
   { "Gt_ToA", "Sygnał Os1", {0, 0}, {1, 0} },
   { "Gt_ToF", "Sygnał Os1", {2, 0}, {3, 0} },
@@ -101,15 +106,50 @@ signals mySignals[] = {
 };
 
 void initializePCA9685Boards() {
+  Wire.begin(SDA_PIN, SCL_PIN, I2C_FREQ);
+
   for (int i = 0; i < number_of_PCA9685; i++) {
     pwmBoards[i] = Adafruit_PWMServoDriver(adressesPCA9685[i]);
-    pwmBoards[i].begin();
-    pwmBoards[i].setOscillatorFrequency(27000000);
-    pwmBoards[i].setPWMFreq(60);
+    bool initialized = pwmBoards[i].begin();
     Serial.print("PCA9685 Board ");
     Serial.print(i);
-    Serial.print(" initialized at address 0x");
+    Serial.print(initialized ? " initialized at address 0x" : " failed at address 0x");
     Serial.println(adressesPCA9685[i], HEX);
+
+    if (initialized) {
+      pwmBoards[i].setOscillatorFrequency(27000000);
+      pwmBoards[i].setPWMFreq(60);
+    }
+  }
+}
+
+void writePWMOutput(int boardNumber, int pin, int brightness) {
+  if (boardNumber < 0 || boardNumber >= number_of_PCA9685 || pin < 0 || pin >= 16) {
+    return;
+  }
+
+  brightness = constrain(brightness, 0, 4095);
+  currentPWMValues[boardNumber][pin] = brightness;
+  if (!suppressPWMOutput) {
+    pwmBoards[boardNumber].setPWM(pin, 0, brightness);
+  }
+}
+
+void crossfadeOutputs(int initialValues[number_of_PCA9685][16]) {
+  int targetValues[number_of_PCA9685][16];
+  memcpy(targetValues, currentPWMValues, sizeof(currentPWMValues));
+
+  for (int step = 1; step <= SIGNAL_FADE_STEPS; step++) {
+    for (int board = 0; board < number_of_PCA9685; board++) {
+      for (int pin = 0; pin < 16; pin++) {
+        int brightness = initialValues[board][pin]
+          + (targetValues[board][pin] - initialValues[board][pin]) * step / SIGNAL_FADE_STEPS;
+        if (initialValues[board][pin] > 0 || targetValues[board][pin] > 0) {
+          writePWMOutput(board, pin, brightness);
+        }
+      }
+    }
+    delay(SIGNAL_FADE_STEP_DELAY_MS);
   }
 }
 
@@ -127,7 +167,7 @@ void startFlashingLED(struct led ledPin, int onDurationMs = 500, int offDuration
     flashingLEDs[flashingLEDCount].lastToggle = millis();
     flashingLEDs[flashingLEDCount].isOn = true;
     flashingLEDs[flashingLEDCount].isFlashing = true;
-    pwmBoards[ledPin.indexPCA9685].setPWM(ledPin.pin, 0, brightness);
+    writePWMOutput(ledPin.indexPCA9685, ledPin.pin, brightness);
     flashingLEDCount++;
   }
 }
@@ -154,7 +194,7 @@ void updateFlashingLEDs() {
     if (brightness < 0) brightness = 0;
     if (brightness > 4095) brightness = 4095;
 
-    pwmBoards[flashingLEDs[i].boardNumber].setPWM(flashingLEDs[i].pin, 0, brightness);
+    writePWMOutput(flashingLEDs[i].boardNumber, flashingLEDs[i].pin, brightness);
   }
 }
 
@@ -173,7 +213,7 @@ void turnOffLED(struct led ledPin) {
     }
   }
 
-  pwmBoards[ledPin.indexPCA9685].setPWM(ledPin.pin, 0, 0);
+  writePWMOutput(ledPin.indexPCA9685, ledPin.pin, 0);
 }
 
 void setSolidLED(struct led ledPin, int brightness = 4095) {
@@ -182,7 +222,7 @@ void setSolidLED(struct led ledPin, int brightness = 4095) {
   }
 
   turnOffLED(ledPin);
-  pwmBoards[ledPin.indexPCA9685].setPWM(ledPin.pin, 0, brightness);
+  writePWMOutput(ledPin.indexPCA9685, ledPin.pin, brightness);
 }
 
 void settingSignals(std::string signalToDisplay, char* topic) {
@@ -192,6 +232,10 @@ void settingSignals(std::string signalToDisplay, char* topic) {
   for (int i = 0; i < signalCount; i++) {
     String myTopic = String(BASE_MQTT_TOPIC) + mySignals[i].suffixMQTT;
     if (myTopic == topic) {
+      int initialValues[number_of_PCA9685][16];
+      memcpy(initialValues, currentPWMValues, sizeof(currentPWMValues));
+      suppressPWMOutput = true;
+
       if (mySignals[i].hasTo == false) {
         turnOffLED(mySignals[i].greenLED);
         turnOffLED(mySignals[i].orangeTopLED);
@@ -275,6 +319,9 @@ void settingSignals(std::string signalToDisplay, char* topic) {
           }
         }
       }
+
+      suppressPWMOutput = false;
+      crossfadeOutputs(initialValues);
     }
   }
 }
