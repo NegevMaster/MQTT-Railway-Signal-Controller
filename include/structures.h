@@ -39,6 +39,7 @@ struct signals {
   const char* suffixMQTT;
   const char* currentSignal;
   signalTypes type;
+  bool isLit;
   bool hasTo;
   const char* ToName;
   led greenLED;

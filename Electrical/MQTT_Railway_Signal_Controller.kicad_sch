@@ -3164,12 +3164,6 @@
 		(uuid "cf3cad16-6d0a-47a9-a6c4-48f87150d8a1")
 	)
 	(junction
-		(at 91.44 76.2)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "d8c8e75d-cf66-4bac-9fd2-5d507f6de54e")
-	)
-	(junction
 		(at 64.77 57.15)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3390,16 +3384,6 @@
 			(type default)
 		)
 		(uuid "2f174ffb-9334-4502-9bb6-e96e8a1b4395")
-	)
-	(wire
-		(pts
-			(xy 91.44 76.2) (xy 88.9 76.2)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "379f9556-d20d-41bc-baa2-4bd99abf8142")
 	)
 	(wire
 		(pts
@@ -3970,16 +3954,6 @@
 			(type default)
 		)
 		(uuid "d10f83f3-e39f-408a-b6ab-41df9615c787")
-	)
-	(wire
-		(pts
-			(xy 88.9 76.2) (xy 88.9 72.39)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "d2510e8d-cf87-48a9-853b-05d7a38694fc")
 	)
 	(wire
 		(pts

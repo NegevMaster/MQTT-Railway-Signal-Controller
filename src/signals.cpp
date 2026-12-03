@@ -29,6 +29,7 @@ signals mySignals[] = {
         "Gt_A",
         "Sygnał S1",
         Sm,
+        false,
         true,
         "Gt_ToA",
         {1, 2},
@@ -43,6 +44,7 @@ signals mySignals[] = {
         "Sygnał S1",
         Sm,
         false,
+        false,
         "",
         {1, 1},
         {-1, -1},
@@ -55,6 +57,7 @@ signals mySignals[] = {
         "Gt_C",
         "Sygnał S1",
         Sm,
+        false,
         false,
         "",
         {8, 0},
@@ -69,6 +72,7 @@ signals mySignals[] = {
         "Sygnał S1",
         Sm,
         false,
+        false,
         "",
         {5, 1},
         {-1, -1},
@@ -82,6 +86,7 @@ signals mySignals[] = {
         "Sygnał S1",
         Sm,
         false,
+        false,
         "",
         {11, 1},
         {-1, -1},
@@ -94,6 +99,7 @@ signals mySignals[] = {
         "Gt_F",
         "Sygnał S1",
         Sm,
+        false,
         true,
         "Gt_ToF",
         {6, 2},
@@ -328,13 +334,68 @@ void settingSignals(std::string signalToDisplay, char* topic) {
 
 void MessageReceiving(char* topic, uint8_t* message, unsigned int length) {
   std::string receivedMessage = "";
-
+  Serial.print("Message arrived on topic: ");
+  Serial.print(topic);
+  Serial.print(" with message: ");
   for (unsigned int i = 0; i < length; i++) {
     receivedMessage += (char)message[i];
   }
+  Serial.println(receivedMessage.c_str());
+  std::string::size_type separator = receivedMessage.find(';');
+  if (separator == std::string::npos) {
+    return;
+  }
 
-  std::string signalToDisplay = receivedMessage.substr(0, receivedMessage.find(';'));
-  settingSignals(signalToDisplay, topic);
+  std::string signalToDisplay = receivedMessage.substr(0, separator);
+  Serial.print("Signal to display: ");
+  Serial.println(signalToDisplay.c_str());
+  std::string status = receivedMessage.substr(separator + 1);
+  Serial.print("Lit status: ");
+  Serial.println(status.c_str());
+
+  std::string lit = status.substr(0, status.find(';'));
+  std::string::size_type firstCharacter = lit.find_first_not_of(" \t\r\n");
+  if (firstCharacter == std::string::npos) {
+    lit.clear();
+  } else {
+    lit = lit.substr(firstCharacter, lit.find_last_not_of(" \t\r\n") - firstCharacter + 1);
+  }
+
+  if (lit == "Lit") {
+    settingSignals(signalToDisplay, topic);
+  }
+  else if (lit == "Unlit") {
+    int signalCount = sizeof(mySignals) / sizeof(mySignals[0]);
+    int distantCount = sizeof(myDistantSignals) / sizeof(myDistantSignals[0]);
+
+    for (int i = 0; i < signalCount; i++) {
+      String myTopic = String(BASE_MQTT_TOPIC) + mySignals[i].suffixMQTT;
+      if (myTopic == topic) {
+        int initialValues[number_of_PCA9685][16];
+        memcpy(initialValues, currentPWMValues, sizeof(currentPWMValues));
+        suppressPWMOutput = true;
+
+        turnOffLED(mySignals[i].greenLED);
+        turnOffLED(mySignals[i].orangeTopLED);
+        turnOffLED(mySignals[i].redLED);
+        turnOffLED(mySignals[i].orangeBottomLED);
+        turnOffLED(mySignals[i].whiteLED);
+
+        if (mySignals[i].hasTo == true) {
+          for (int j = 0; j < distantCount; j++) {
+            if (strcmp(mySignals[i].ToName, myDistantSignals[j].name) == 0) {
+              turnOffLED(myDistantSignals[j].greenLED);
+              turnOffLED(myDistantSignals[j].orangeLED);
+            }
+          }
+        }
+
+        suppressPWMOutput = false;
+        crossfadeOutputs(initialValues);
+      }
+    }
+  }
+  
 }
 
 void reconnect() {
